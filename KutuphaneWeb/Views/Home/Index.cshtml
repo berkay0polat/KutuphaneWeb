@@ -1,0 +1,219 @@
+﻿@using System.Data
+@model DataTable
+@{
+    ViewData["Title"] = "Müsait Kitaplar";
+    var adSoyad = Context.Session.GetString("AdSoyad");
+    var girisUyeId = Context.Session.GetInt32("UyeId");
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Kütüphane Kitap Ödünç Sistemi</h2>
+    <div>
+        <a asp-action="Raporlar" class="btn btn-outline-info btn-sm me-2">Raporlar (View 2)</a>
+        @if (adSoyad != null)
+        {
+            <span class="me-2 fw-bold">@adSoyad</span>
+            <a asp-action="Logout" class="btn btn-outline-danger btn-sm">Çıkış</a>
+        }
+        else
+        {
+            <a asp-action="Login" class="btn btn-primary btn-sm">Giriş Yap</a>
+        }
+    </div>
+</div>
+
+@if (TempData["Mesaj"] != null)
+{
+    <div class="alert alert-success">@TempData["Mesaj"]</div>
+}
+@if (TempData["Hata"] != null)
+{
+    <div class="alert alert-danger">@TempData["Hata"]</div>
+}
+
+<table class="table table-bordered table-striped">
+    <thead class="table-dark">
+        <tr>
+            <th>Kitap Adı</th>
+            <th>Yazar</th>
+            <th>Kategori</th>
+            <th>Stok</th>
+            <th>Ort. Puan</th>
+            <th>İşlemler</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (DataRow row in Model.Rows)
+        {
+            <tr>
+                <td>@row["kitap_adi"]</td>
+                <td>@row["yazar"]</td>
+                <td>@row["kategori_adi"]</td>
+                <td>@row["stok_adedi"]</td>
+                <td>@row["ortalama_puan"]</td>
+                <td>
+                    <form asp-action="OduncAl" method="post" class="d-inline">
+                        <input type="hidden" name="kitapId" value="@row["kitap_id"]" />
+                        <button type="submit" class="btn btn-success btn-sm">Ödünç Al</button>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (adSoyad != null && ViewBag.Oduncler != null && ViewBag.Oduncler.Count > 0)
+{
+    <div class="card border-info mb-4 mt-4 bg-dark text-light">
+        <div class="card-header bg-info text-dark fw-bold">
+            Ödünç Aldığım Kitaplar & Kalan Süre (14 Gün)
+        </div>
+        <div class="card-body p-0">
+            <table class="table table-dark table-bordered table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>Kitap Adı</th>
+                        <th>Alış Tarihi</th>
+                        <th>Son Teslim Tarihi</th>
+                        <th>Kalan Süre</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in ViewBag.Oduncler)
+                    {
+                        <tr>
+                            <td><strong>@o.KitapAdi</strong></td>
+                            <td>@o.OduncTarihi</td>
+                            <td>@o.SonTeslim</td>
+                            <td>
+                                @if (o.KalanGun < 0)
+                                {
+                                    <span class="badge bg-danger">@Math.Abs(o.KalanGun) gün gecikti!</span>
+                                }
+                                else if (o.KalanGun <= 3)
+                                {
+                                    <span class="badge bg-warning text-dark">@o.KalanGun gün kaldı</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">@o.KalanGun gün kaldı</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<hr />
+<h5>Hızlı Yorum & Puan Ekle</h5>
+<form asp-action="YorumEkle" method="post" class="row g-2">
+    <div class="col-md-2">
+        <select name="kitapId" class="form-select">
+            @foreach (DataRow row in Model.Rows)
+            {
+                <option value="@row["kitap_id"]">@row["kitap_adi"]</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-5">
+        <input type="text" name="yorum" class="form-control" placeholder="Yorumunuz..." required />
+    </div>
+    <div class="col-md-2">
+        <input type="number" name="puan" class="form-control" min="1" max="10" placeholder="Puan (1-10)" required />
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-primary w-100">Gönder</button>
+    </div>
+</form>
+
+<hr class="mt-5" />
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4>Yapılan Yorumlar & Değerlendirmeler</h4>
+    <div style="min-width: 220px;">
+        <select id="yorumFiltre" class="form-select form-select-sm">
+            <option value="all">Tüm Kitaplar</option>
+            @foreach (DataRow row in Model.Rows)
+            {
+                <option value="@row["kitap_id"]">@row["kitap_adi"]</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (ViewBag.Yorumlar != null && ViewBag.Yorumlar.Count > 0)
+{
+    <table class="table table-bordered table-striped" id="yorumTablosu">
+        <thead class="table-light">
+            <tr>
+                <th>Kitap</th>
+                <th>Üye</th>
+                <th>Yorum</th>
+                <th>Puan</th>
+                <th>Tarih</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var y in ViewBag.Yorumlar)
+            {
+                <tr data-kitap-id="@y.KitapId">
+                    <td><strong>@y.KitapAdi</strong></td>
+                    <td>@y.UyeAd</td>
+                    <td>@y.Yorum</td>
+                    <td><span class="badge bg-primary">@y.Puan / 10</span></td>
+                    <td>@y.Tarih</td>
+                    <td>
+                        @if (girisUyeId != null && girisUyeId == y.UyeId)
+                        {
+                            <form asp-action="YorumSil" method="post" class="d-inline" onsubmit="return confirm('Yorumunuzu silmek istediğinize emin misiniz?');">
+                                <input type="hidden" name="kitapId" value="@y.KitapId" />
+                                <button type="submit" class="btn btn-sm btn-danger">Sil</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="text-muted small">-</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p class="text-muted">Henüz yorum yapılmamış.</p>
+}
+
+<script>
+    function yorumlariFiltrele(kitapId = '') {
+        const satirlar = document.querySelectorAll('#yorumTablosu tbody tr');
+        satirlar.forEach(function (tr) {
+            if (kitapId === 'all' || tr.getAttribute('data-kitap-id') === kitapId) {
+                tr.setAttribute('style', '');
+            } else {
+                tr.setAttribute('style', 'display: none;');
+            }
+        });
+    }
+
+    const filtreKutusu = document.getElementById('yorumFiltre');
+    if (filtreKutusu instanceof HTMLSelectElement) {
+        filtreKutusu.addEventListener('change', function () {
+            yorumlariFiltrele(filtreKutusu.value);
+        });
+    }
+
+    const yorumFormSelect = document.querySelector('select[name="kitapId"]');
+    if (yorumFormSelect instanceof HTMLSelectElement) {
+        yorumFormSelect.addEventListener('change', function () {
+            if (filtreKutusu instanceof HTMLSelectElement) {
+                filtreKutusu.value = yorumFormSelect.value;
+            }
+            yorumlariFiltrele(yorumFormSelect.value);
+        });
+    }
+</script>

@@ -1,0 +1,29 @@
+﻿@using System.Data
+@model DataTable
+@{
+    ViewData["Title"] = "Raporlar";
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>Kategori Yorum Özeti (View 2)</h3>
+    <a asp-action="Index" class="btn btn-secondary btn-sm">Geri Dön</a>
+</div>
+
+<table class="table table-bordered table-hover">
+    <thead class="table-primary">
+        <tr>
+            <th>Kategori</th>
+            <th>Yorum Sayısı</th>
+            <th>Ortalama Puan</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (DataRow row in Model.Rows)
+        {
+            <tr>
+                <td>@row["kategori_adi"]</td>
+                <td>@row["yorum_sayisi"]</td>
+                <td>@row["kategori_ort_puan"]</td>
+            </tr>
+        }
+    </tbody>
+</table>

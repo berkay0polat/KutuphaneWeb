@@ -1,0 +1,342 @@
+﻿@using System.Data
+@model DataTable
+@{
+    ViewData["Title"] = "Admin Paneli";
+    var oduncler = ViewBag.Oduncler as DataTable;
+    var kategoriler = ViewBag.Kategoriler as DataTable;
+    var engelliler = ViewBag.Engelliler as DataTable;
+    var tumUyeler = ViewBag.TumUyeler as DataTable;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="text-info">Admin Paneli</h2>
+    <a asp-action="Index" class="btn btn-outline-light btn-sm">← Ana Sayfaya Dön</a>
+</div>
+
+@if (TempData["Mesaj"] != null)
+{
+    <div class="alert alert-success">@TempData["Mesaj"]</div>
+}
+@if (TempData["Hata"] != null)
+{
+    <div class="alert alert-danger">@TempData["Hata"]</div>
+}
+
+<!-- 1. Yeni Kitap Ekleme Formu -->
+<div class="card bg-dark text-light border-secondary mb-4">
+    <div class="card-header fw-bold">Yeni Kitap Ekle</div>
+    <div class="card-body">
+        <form asp-action="KitapEkle" method="post" class="row g-2">
+            <div class="col-md-3">
+                <input type="text" name="kitapAdi" class="form-control" placeholder="Kitap Adı" required />
+            </div>
+            <div class="col-md-3">
+                <input type="text" name="yazar" class="form-control" placeholder="Yazar" required />
+            </div>
+            <div class="col-md-2">
+                <select name="kategoriId" class="form-select" required>
+                    @if (kategoriler != null)
+                    {
+                        foreach (DataRow k in kategoriler.Rows)
+                        {
+                            <option value="@k["kategori_id"]">@k["kategori_adi"]</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <input type="number" name="stokAdedi" class="form-control" placeholder="Stok" min="1" required />
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-success w-100">Kitap Ekle</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Kitap Listesi & Stok Yönetimi -->
+<h4>Kitaplar & Stok Yönetimi</h4>
+<table class="table table-dark table-bordered table-striped mb-5">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Kitap Adı</th>
+            <th>Yazar</th>
+            <th>Kategori</th>
+            <th>Stok Güncelle</th>
+            <th>İşlem</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (DataRow row in Model.Rows)
+        {
+            <tr>
+                <td>@row["kitap_id"]</td>
+                <td>@row["kitap_adi"]</td>
+                <td>@row["yazar"]</td>
+                <td>@row["kategori_adi"]</td>
+                <td>
+                    <form asp-action="StokGuncelle" method="post" class="d-flex gap-2">
+                        <input type="hidden" name="kitapId" value="@row["kitap_id"]" />
+                        <input type="number" name="yeniStok" value="@row["stok_adedi"]" class="form-control form-control-sm" style="width: 80px;" min="0" required />
+                        <button type="submit" class="btn btn-sm btn-warning">Güncelle</button>
+                    </form>
+                </td>
+                <td>
+                    <form asp-action="KitapSil" method="post" onsubmit="return confirm('Bu kitabı silmek istediğinize emin misiniz?');">
+                        <input type="hidden" name="kitapId" value="@row["kitap_id"]" />
+                        <button type="submit" class="btn btn-sm btn-danger">Sil</button>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<!-- 3. Ödünçteki Kitaplar & İade Alma -->
+<h4>Ödünçteki Kitaplar (Teslim Bekleyenler)</h4>
+@if (oduncler != null && oduncler.Rows.Count > 0)
+{
+    <table class="table table-dark table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Üye</th>
+                <th>Kitap</th>
+                <th>Alış Tarihi</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (DataRow o in oduncler.Rows)
+            {
+                <tr>
+                    <td>@o["uye_ad"]</td>
+                    <td>@o["kitap_adi"]</td>
+                    <td>@Convert.ToDateTime(o["odunc_tarihi"]).ToString("dd.MM.yyyy")</td>
+                    <td>
+                        <form asp-action="IadeAl" method="post">
+                            <input type="hidden" name="oduncId" value="@o["odunc_id"]" />
+                            <button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">İade Al</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p class="text-muted">Şu an dışarıda ödünç verilmiş kitap yok.</p>
+}
+
+<!-- 4. Engelli Üyeler Listesi & Engel Kaldırma -->
+<hr class="my-5" />
+<h4 class="text-danger">Engelli Üyeler (Gecikmiş Teslim)</h4>
+<div id="engelliListesiAlani">
+    <p id="engelliBosMesaj" class="text-muted @(engelliler != null && engelliler.Rows.Count > 0 ? "d-none" : "")">
+        Şu an engelli üye bulunmuyor.
+    </p>
+    <table id="engelliTablosu" class="table table-dark table-bordered table-striped border-danger @(engelliler != null && engelliler.Rows.Count > 0 ? "" : "d-none")">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Ad Soyad</th>
+                <th>E-posta</th>
+                <th>Telefon</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (engelliler != null)
+            {
+                foreach (DataRow e in engelliler.Rows)
+                {
+                    <tr data-engelli-id="@e["uye_id"]">
+                        <td>@e["uye_id"]</td>
+                        <td>@e["uye_ad"]</td>
+                        <td>@e["email"]</td>
+                        <td>@e["telefon"]</td>
+                        <td>
+                            <button type="button"
+                                    class="btn btn-sm btn-success uye-engel-btn"
+                                    data-id="@e["uye_id"]"
+                                    data-engelli="true">
+                                Engeli Kaldır
+                            </button>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- 5. Tüm Üyeler & Manuel Engel Yönetimi -->
+<hr class="my-5" />
+<div id="uyeler" class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Tüm Üyeler (Manuel Engelleme)</h4>
+    <input type="text" id="uyeArama" class="form-control bg-dark text-light border-secondary"
+           style="max-width: 280px;" placeholder="Ad soyad veya e-posta ara..." />
+</div>
+@if (tumUyeler != null && tumUyeler.Rows.Count > 0)
+{
+    <table class="table table-dark table-bordered table-striped" id="tumUyelerTablosu">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Ad Soyad</th>
+                <th>E-posta</th>
+                <th>Durum</th>
+                <th>İşlem</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (DataRow u in tumUyeler.Rows)
+            {
+                bool engelli = Convert.ToBoolean(u["engelli_mi"]);
+                <tr data-uye-id="@u["uye_id"]"
+                    data-ad="@u["uye_ad"]"
+                    data-email="@u["email"]"
+                    data-telefon="@u["telefon"]">
+                    <td>@u["uye_id"]</td>
+                    <td>@u["uye_ad"]</td>
+                    <td>@u["email"]</td>
+                    <td class="durum-hucre">
+                        @if (engelli)
+                        {
+                            <span class="badge bg-danger">Engelli</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-success">Aktif</span>
+                        }
+                    </td>
+                    <td class="islem-hucre">
+                        <button type="button"
+                                class="btn btn-sm @(engelli ? "btn-success" : "btn-danger") uye-engel-btn"
+                                data-id="@u["uye_id"]"
+                                data-engelli="@(engelli ? "true" : "false")">
+                            @(engelli ? "Engeli Kaldır" : "Engelle")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<script>
+    // Üye arama filtresi
+    const uyeAramaInput = document.getElementById('uyeArama');
+    if (uyeAramaInput instanceof HTMLInputElement) {
+        uyeAramaInput.addEventListener('input', function () {
+            const aranan = uyeAramaInput.value.toLocaleLowerCase('tr-TR').trim();
+            const satirlar = document.querySelectorAll('#tumUyelerTablosu tbody tr');
+
+            satirlar.forEach(function (tr) {
+                const metin = (tr.textContent || '').toLocaleLowerCase('tr-TR');
+                tr.setAttribute('style', metin.includes(aranan) ? '' : 'display: none;');
+            });
+        });
+    }
+
+    // Sayfa yenilenmeden hem Tüm Üyeler hem Engelli Üyeler tablosunu anında güncelle
+    document.addEventListener('click', async function (event) {
+        const btn = event.target instanceof HTMLElement ? event.target.closest('.uye-engel-btn') : null;
+        if (!btn) return;
+
+        const uyeId = btn.getAttribute('data-id');
+        const suAnEngelli = btn.getAttribute('data-engelli') === 'true';
+        const url = suAnEngelli ? '/Home/EngelKaldir' : '/Home/UyeEngelle';
+
+        const formData = new FormData();
+        formData.append('uyeId', uyeId || '');
+
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: formData
+        });
+
+        if (!res.ok) return;
+
+        const data = await res.json();
+
+        // 1. Tüm Üyeler tablosundaki satırı güncelle
+        const tumUyeSatir = document.querySelector(`#tumUyelerTablosu tbody tr[data-uye-id="${uyeId}"]`);
+        if (tumUyeSatir) {
+            const durumHucre = tumUyeSatir.querySelector('.durum-hucre');
+            const tumUyeBtn = tumUyeSatir.querySelector('.uye-engel-btn');
+
+            if (durumHucre && tumUyeBtn) {
+                if (data.engelli) {
+                    durumHucre.innerHTML = '<span class="badge bg-danger">Engelli</span>';
+                    tumUyeBtn.className = 'btn btn-sm btn-success uye-engel-btn';
+                    tumUyeBtn.textContent = 'Engeli Kaldır';
+                    tumUyeBtn.setAttribute('data-engelli', 'true');
+                } else {
+                    durumHucre.innerHTML = '<span class="badge bg-success">Aktif</span>';
+                    tumUyeBtn.className = 'btn btn-sm btn-danger uye-engel-btn';
+                    tumUyeBtn.textContent = 'Engelle';
+                    tumUyeBtn.setAttribute('data-engelli', 'false');
+                }
+            }
+        }
+
+        // 2. Yukarıdaki Engelli Üyeler tablosunu anında güncelle
+        const engelliTablosu = document.getElementById('engelliTablosu');
+        const engelliBosMesaj = document.getElementById('engelliBosMesaj');
+        const engelliTbody = engelliTablosu ? engelliTablosu.querySelector('tbody') : null;
+
+        if (engelliTablosu && engelliBosMesaj && engelliTbody) {
+            if (data.engelli) {
+                // Zaten listede yoksa yeni satır olarak ekle
+                if (!engelliTbody.querySelector(`tr[data-engelli-id="${uyeId}"]`) && tumUyeSatir) {
+                    const ad = tumUyeSatir.getAttribute('data-ad') || '';
+                    const email = tumUyeSatir.getAttribute('data-email') || '';
+                    const telefon = tumUyeSatir.getAttribute('data-telefon') || '';
+
+                    const yeniSatir = document.createElement('tr');
+                    yeniSatir.setAttribute('data-engelli-id', uyeId || '');
+                    yeniSatir.innerHTML = `
+                        <td>${uyeId}</td>
+                        <td>${ad}</td>
+                        <td>${email}</td>
+                        <td>${telefon}</td>
+                        <td>
+                            <button type="button"
+                                    class="btn btn-sm btn-success uye-engel-btn"
+                                    data-id="${uyeId}"
+                                    data-engelli="true">
+                                Engeli Kaldır
+                            </button>
+                        </td>
+                    `;
+                    engelliTbody.appendChild(yeniSatir);
+                }
+            } else {
+                // Engeli kalktıysa yukarıdaki tablodan sil
+                const silinecekSatir = engelliTbody.querySelector(`tr[data-engelli-id="${uyeId}"]`);
+                if (silinecekSatir) silinecekSatir.remove();
+            }
+
+            // Tabloda satır kalıp kalmadığına göre görünürlüğü ayarla
+            const satirVarMi = engelliTbody.querySelectorAll('tr').length > 0;
+            engelliTablosu.classList.toggle('d-none', !satirVarMi);
+            engelliBosMesaj.classList.toggle('d-none', satirVarMi);
+        }
+    });
+
+    // Diğer form işlemleri sonrası (Stok Güncelle / İade Al / Sil) sayfanın kaldığı yeri koru
+    document.querySelectorAll('form').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            sessionStorage.setItem('adminScrollY', window.scrollY.toString());
+        });
+    });
+
+    const kayitliScroll = sessionStorage.getItem('adminScrollY');
+    if (kayitliScroll !== null) {
+        window.scrollTo(0, parseInt(kayitliScroll, 10));
+        sessionStorage.removeItem('adminScrollY');
+    }
+</script>
